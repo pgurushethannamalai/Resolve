@@ -8,10 +8,10 @@ export default function LoginPage() {
   const { user, loading, signInWithGoogle } = useAuth();
   const router = useRouter();
 
-  // Redirect to dashboard if already logged in
+  // Redirect to welcome/onboarding if already logged in
   useEffect(() => {
     if (user) {
-      router.push("/home");
+      router.push("/welcome");
     }
   }, [user, loading, router]);
 
@@ -24,39 +24,54 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-zinc-950 relative overflow-hidden">
-      {/* Background glowing effects */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-indigo-600/20 rounded-full blur-[120px] pointer-events-none"></div>
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-purple-600/10 rounded-full blur-[120px] pointer-events-none"></div>
+    <div className="min-h-screen flex flex-col items-center justify-center bg-zinc-950 relative overflow-hidden">
+      {/* Animated gradient top bar */}
+      <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-500 animate-gradient" />
 
-      <div className="z-10 w-full max-w-md p-8">
-        <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center shadow-2xl mb-6">
-            <svg
-              className="w-8 h-8 text-indigo-400"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M13 10V3L4 14h7v7l9-11h-7z"
-              />
-            </svg>
+      {/* Background glowing effects */}
+      <div className="absolute top-1/4 left-1/4 w-[30rem] h-[30rem] bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none animate-float delay-100"></div>
+      <div className="absolute bottom-1/4 right-1/4 w-[30rem] h-[30rem] bg-purple-600/10 rounded-full blur-[120px] pointer-events-none animate-float delay-400"></div>
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[40rem] h-[40rem] bg-blue-500/5 rounded-full blur-[120px] pointer-events-none animate-float delay-700"></div>
+
+      {/* Subtle grid pattern overlay */}
+      <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_at_center,black_40%,transparent_80%)] pointer-events-none" />
+
+      <div className="z-10 w-full max-w-md p-8 animate-scale-in">
+        <div className="flex flex-col items-center mb-10">
+          <div className="relative w-20 h-20 mb-8 animate-float">
+            <div className="absolute inset-0 bg-indigo-500/20 rounded-2xl blur-xl animate-glow-pulse" />
+            <div className="relative w-full h-full rounded-2xl glass flex items-center justify-center shadow-2xl border border-indigo-500/30">
+              <svg
+                className="w-10 h-10 text-indigo-400"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M13 10V3L4 14h7v7l9-11h-7z"
+                />
+              </svg>
+            </div>
           </div>
-          <h1 className="text-4xl font-bold text-white mb-2 tracking-tight">Resolve</h1>
-          <p className="text-zinc-400 text-center">Your AI-powered Chief of Staff.<br/>Focus on what matters.</p>
+          
+          <h1 className="text-5xl font-bold mb-3 tracking-tight text-gradient">
+            Resolve
+          </h1>
+          <p className="text-zinc-400 text-center text-lg animate-fade-in-up delay-200">
+            Your elite AI Chief of Staff.<br/>Focus on what matters.
+          </p>
         </div>
 
-        <div className="bg-zinc-900/50 backdrop-blur-xl border border-zinc-800 rounded-3xl p-8 shadow-2xl">
+        <div className="glass rounded-3xl p-8 shadow-2xl shadow-indigo-900/10 animate-fade-in-up delay-300">
           <button
             onClick={signInWithGoogle}
-            className="w-full group flex items-center justify-center gap-3 bg-white text-zinc-900 font-medium py-3.5 px-4 rounded-xl hover:bg-zinc-100 transition-all duration-200"
+            className="w-full group flex items-center justify-center gap-3 bg-white text-zinc-900 font-semibold py-4 px-4 rounded-xl hover:bg-zinc-50 transition-all duration-300 hover:shadow-xl hover:shadow-indigo-500/20 hover:scale-[1.02] active:scale-[0.98]"
           >
-            <svg className="w-5 h-5" viewBox="0 0 24 24">
+            <svg className="w-5 h-5 group-hover:animate-bounce" viewBox="0 0 24 24">
               <path
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
                 fill="#4285F4"
@@ -77,10 +92,17 @@ export default function LoginPage() {
             Continue with Google
           </button>
 
-          <p className="mt-6 text-center text-xs text-zinc-500">
-            By continuing, you agree to Resolve's <br/>Terms of Service and Privacy Policy.
+          <p className="mt-8 text-center text-xs text-zinc-500 leading-relaxed">
+            By continuing, you agree to Resolve&apos;s <br/>
+            <span className="text-indigo-400 hover:text-indigo-300 cursor-pointer transition-colors">Terms of Service</span> and <span className="text-indigo-400 hover:text-indigo-300 cursor-pointer transition-colors">Privacy Policy</span>.
           </p>
         </div>
+      </div>
+      
+      <div className="absolute bottom-6 w-full text-center z-10 animate-fade-in-up delay-700">
+        <p className="text-xs text-zinc-600 font-medium tracking-wide uppercase">
+          Powered by Gemini AI
+        </p>
       </div>
     </div>
   );

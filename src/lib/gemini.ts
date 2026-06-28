@@ -93,7 +93,14 @@ export async function getDailyBriefing(events: CalendarEvent[], userName: string
   }
 }
 
-export async function chatWithResolve(message: string, events: CalendarEvent[], userName: string) {
+export interface APIPermissions {
+  allowCalendar: boolean;
+  allowGmail: boolean;
+  allowDocs: boolean;
+  allowDrive: boolean;
+}
+
+export async function chatWithResolve(message: string, events: CalendarEvent[], userName: string, permissions: APIPermissions = { allowCalendar: true, allowGmail: true, allowDocs: true, allowDrive: true }) {
   const eventList = events.map(event => {
     const start = event.start.dateTime 
       ? new Date(event.start.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
@@ -101,22 +108,45 @@ export async function chatWithResolve(message: string, events: CalendarEvent[], 
     return `- ${start}: ${event.summary}`;
   }).join("\n");
 
+  let toolsPrompt = "";
+  if (permissions.allowGmail) {
+    toolsPrompt += `
+    1. Draft an Email:
+    { "type": "emailDraft", "to": "email@address.com", "subject": "...", "body": "..." }
+    `;
+  } else {
+    toolsPrompt += `
+    - Email integration is currently DISABLED. If the user asks you to draft an email, write the email draft as normal text in the chat, but append a note telling them to enable Gmail in their Profile Preferences to draft real emails.
+    `;
+  }
+
+  if (permissions.allowDrive) {
+    toolsPrompt += `
+    2. Search Google Drive (if they ask to find a document, or if you need context to write a doc and want them to upload it):
+    { "type": "driveSearch", "query": "search terms" }
+
+    3. Save/Create a File in Google Drive (if they ask you to save something to Drive, or draft a new Doc):
+    { "type": "driveSave", "name": "Document Title", "content": "The full text content to save" }
+    `;
+  } else {
+    toolsPrompt += `
+    - Google Drive integration is currently DISABLED. If the user asks you to create a document, write the document as normal text in the chat, but append a note telling them to enable Google Drive in their Profile Preferences to save real documents to their Drive.
+    `;
+  }
+
   const prompt = `
     You are Resolve, an elite AI Chief of Staff. Your boss is ${userName}.
     
     Today's Schedule:
-    ${eventList || "No events scheduled today."}
+    ${permissions.allowCalendar ? (eventList || "No events scheduled today.") : "[Calendar access is disabled by the user]"}
     
     Your boss just asked you: "${message}"
     
-    If they ask to draft an email, respond ONLY with a valid JSON object in this exact format:
-    {
-      "type": "emailDraft",
-      "to": "extracted_email_address_if_mentioned_or_empty_string",
-      "subject": "A good subject line",
-      "body": "The email body..."
-    }
-    If they are NOT asking to draft an email, answer concisely and professionally as normal text.
+    You have access to several integrations. If the request matches one of these, respond ONLY with a valid JSON object in the exact format shown:
+    ${toolsPrompt}
+
+    If they are NOT asking for any of these tool actions, answer concisely and professionally as normal text. 
+    ${permissions.allowDrive ? "If they ask you to write a document, ALWAYS use the 'driveSave' tool so it saves directly to their Google Drive. If you need context for the document first, you can use 'driveSearch' to find it, or ask them to upload it to Drive so you can search for it." : ""}
   `;
 
   try {
@@ -127,20 +157,14 @@ export async function chatWithResolve(message: string, events: CalendarEvent[], 
     
     const responseText = response.text || "I'm sorry, I couldn't process that request.";
 
-    // Try to parse as JSON first (if it's an email draft)
+    // Try to parse as JSON first (if it's a tool action)
     try {
       const parsed = parseAiJson(responseText);
-      if (parsed.type === "emailDraft") {
-        return {
-          type: "emailDraft",
-          to: parsed.to || "",
-          subject: parsed.subject || "Resolve AI Draft",
-          body: parsed.body || "",
-          text: "I've prepared the draft. You can review and send it from the Approval Center below."
-        };
+      if (parsed.type) {
+        return parsed; // Returns { type: "emailDraft" | "driveSearch" | "driveSave", ... }
       }
     } catch (e) {
-      // Not JSON, which means it's a regular text response. Continue to fallback.
+      // Not JSON, regular text
     }
 
     // Fallback if Gemini failed to return JSON but the user still asked for an email
@@ -153,7 +177,6 @@ export async function chatWithResolve(message: string, events: CalendarEvent[], 
         to: extractedEmail,
         subject: "Resolve AI Draft",
         body: responseText,
-        text: "I've prepared the draft. You can review and send it from the Approval Center below."
       };
     }
 

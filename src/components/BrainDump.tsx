@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { parseBrainDump } from "@/lib/gemini";
 import { saveTasks } from "@/lib/firestoreHelpers";
 import { createCalendarEvent } from "@/lib/googleCalendar";
+import { transcribeAudio } from "@/lib/sarvam";
 
 interface BrainDumpProps {
   onTasksAdded: () => void;
@@ -15,6 +16,47 @@ export default function BrainDump({ onTasksAdded }: BrainDumpProps) {
   const [text, setText] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [resultMessage, setResultMessage] = useState<string | null>(null);
+
+  const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<BlobPart[]>([]);
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (event) => {
+        audioChunksRef.current.push(event.data);
+      };
+
+      mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/wav" });
+        setIsProcessing(true);
+        const transcript = await transcribeAudio(audioBlob);
+        if (transcript) {
+          setText((prev) => (prev ? prev + " " + transcript : transcript));
+        }
+        setIsProcessing(false);
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+    } catch (err) {
+      console.error("Microphone access denied", err);
+      alert("Microphone access is required for voice commands.");
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,13 +121,26 @@ export default function BrainDump({ onTasksAdded }: BrainDumpProps) {
         Brain Dump
       </h2>
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Just type... e.g. 'I need to write the tech spec, wait cancel my 4pm meeting, and I forgot to buy dog food...'"
-          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-4 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors placeholder:text-zinc-600 resize-none h-24 custom-scrollbar"
-          disabled={isProcessing}
-        />
+        <div className="relative">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Just type... e.g. 'I need to write the tech spec, wait cancel my 4pm meeting, and I forgot to buy dog food...'"
+            className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-4 pr-12 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors placeholder:text-zinc-600 resize-none h-24 custom-scrollbar"
+            disabled={isProcessing}
+          />
+          <button
+            type="button"
+            onClick={isRecording ? stopRecording : startRecording}
+            className={`absolute right-3 bottom-3 p-2 rounded-full transition-colors ${
+              isRecording ? "bg-red-500/20 text-red-400 hover:bg-red-500/30 animate-pulse" : "bg-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-700"
+            }`}
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+            </svg>
+          </button>
+        </div>
         <div className="flex justify-between items-center">
           <span className="text-sm text-indigo-400">{resultMessage}</span>
           <button

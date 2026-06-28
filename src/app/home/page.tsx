@@ -4,8 +4,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import BrainDump from "@/components/BrainDump";
-import { fetchTodaysEvents } from "@/lib/googleCalendar";
-import { listTasks } from "@/lib/firestoreHelpers";
+import { CalendarEvent, fetchTodaysEvents } from "@/lib/googleCalendar";
+import { listTasks, TaskRecord } from "@/lib/firestoreHelpers";
 import { getDailyBriefing } from "@/lib/gemini";
 
 export default function HomePage() {
@@ -13,7 +13,9 @@ export default function HomePage() {
   const router = useRouter();
 
   const [briefing, setBriefing] = useState<string | null>(null);
-  const [loadingBriefing, setLoadingBriefing] = useState(false);
+  const [loadingData, setLoadingData] = useState(false);
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [tasks, setTasks] = useState<TaskRecord[]>([]);
 
   useEffect(() => {
     if (!loading && !user) router.push("/");
@@ -21,28 +23,38 @@ export default function HomePage() {
 
   useEffect(() => {
     if (user) {
-      loadBriefing();
+      loadData();
     }
   }, [user]);
 
-  const loadBriefing = async () => {
+  const loadData = async () => {
     const token = sessionStorage.getItem("googleOAuthToken");
     if (!token || !user) return;
 
     try {
-      setLoadingBriefing(true);
-      const todayEvents = await fetchTodaysEvents(token);
+      setLoadingData(true);
+      
+      const allowCalendar = localStorage.getItem("resolve_allowCalendar") !== "false";
+      const todayEvents = allowCalendar ? await fetchTodaysEvents(token) : [];
+      setEvents(todayEvents);
+      
       const savedTasks = await listTasks(user.uid);
+      setTasks(savedTasks);
+      
       const simplifiedTasks = savedTasks.map(t => ({ title: t.title, priority: t.priority, completed: t.completed }));
       const memoryInsights: string[] = []; // Omitted here, just need daily snapshot
       
-      const briefingText = await getDailyBriefing(todayEvents, user.displayName || "User", simplifiedTasks, memoryInsights);
+      const briefingText = await getDailyBriefing(todayEvents, user.displayName || "User", memoryInsights);
       setBriefing(briefingText);
     } catch (error) {
-      console.error("Failed to load briefing", error);
+      console.error("Failed to load data", error);
     } finally {
-      setLoadingBriefing(false);
+      setLoadingData(false);
     }
+  };
+
+  const handleTasksAdded = () => {
+    loadData();
   };
 
   if (loading || !user) {
@@ -87,7 +99,7 @@ export default function HomePage() {
           <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
             <span className="text-indigo-400">✧</span> AI Briefing
           </h2>
-          {loadingBriefing ? (
+          {loadingData && !briefing ? (
             <div className="space-y-2 animate-pulse">
               <div className="h-4 bg-zinc-800 rounded w-3/4"></div>
               <div className="h-4 bg-zinc-800 rounded w-1/2"></div>
@@ -103,7 +115,51 @@ export default function HomePage() {
         {/* Brain Dump Centered */}
         <div className="flex justify-center mt-4">
           <div className="w-full">
-             <BrainDump />
+             <BrainDump onTasksAdded={handleTasksAdded} />
+          </div>
+        </div>
+
+        {/* Today's Schedule (Calendar Events & Scheduled Tasks) */}
+        <div className="bg-zinc-900/50 backdrop-blur-xl border border-zinc-800 rounded-3xl p-6 shadow-xl">
+          <h2 className="text-lg font-semibold flex items-center gap-2 mb-4">
+            <svg className="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            Today's Schedule
+          </h2>
+          <div className="space-y-3">
+            {events.length === 0 && tasks.filter(t => t.suggestedStartTime && !t.completed).length === 0 ? (
+              <p className="text-sm text-zinc-500 italic">No events or scheduled tasks today.</p>
+            ) : (
+              <>
+                {events.map((ev, idx) => (
+                  <div key={ev.id || idx} className="flex gap-4 p-4 rounded-xl bg-indigo-500/10 border border-indigo-500/20">
+                    <div className="w-20 shrink-0 text-sm font-medium text-indigo-300">
+                      {ev.start.dateTime ? new Date(ev.start.dateTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'All Day'}
+                    </div>
+                    <div className="text-sm text-zinc-200">
+                      <p className="font-semibold">{ev.summary}</p>
+                      <p className="text-xs text-indigo-400/70 mt-1">Calendar Event</p>
+                    </div>
+                  </div>
+                ))}
+                
+                {tasks
+                  .filter(t => t.suggestedStartTime && !t.completed)
+                  .sort((a, b) => new Date(a.suggestedStartTime!).getTime() - new Date(b.suggestedStartTime!).getTime())
+                  .map(task => (
+                  <div key={task.id} className="flex gap-4 p-4 rounded-xl bg-zinc-800/50 border border-zinc-700/50">
+                    <div className="w-20 shrink-0 text-sm font-medium text-zinc-400">
+                      {new Date(task.suggestedStartTime!).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                    <div className="text-sm text-zinc-200">
+                      <p className="font-semibold">{task.title}</p>
+                      <p className="text-xs text-zinc-500 mt-1">Scheduled Task</p>
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
           </div>
         </div>
 

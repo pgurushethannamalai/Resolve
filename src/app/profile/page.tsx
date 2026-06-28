@@ -21,6 +21,7 @@ export default function ProfilePage() {
   const [allowCalendar, setAllowCalendar] = useState(true);
   const [allowGmail, setAllowGmail] = useState(true);
   const [allowDocs, setAllowDocs] = useState(true);
+  const [allowDrive, setAllowDrive] = useState(true);
 
   // Data States
   const [sentEmails, setSentEmails] = useState<DraftRecord[]>([]);
@@ -47,6 +48,8 @@ export default function ProfilePage() {
     if (savedGmail !== null) setAllowGmail(savedGmail === "true");
     const savedDocs = localStorage.getItem("resolve_allowDocs");
     if (savedDocs !== null) setAllowDocs(savedDocs === "true");
+    const savedDrive = localStorage.getItem("resolve_allowDrive");
+    if (savedDrive !== null) setAllowDrive(savedDrive === "true");
   }, []);
 
   useEffect(() => {
@@ -78,6 +81,7 @@ export default function ProfilePage() {
   const toggleCal = (val: boolean) => { setAllowCalendar(val); localStorage.setItem("resolve_allowCalendar", String(val)); };
   const toggleGmail = (val: boolean) => { setAllowGmail(val); localStorage.setItem("resolve_allowGmail", String(val)); };
   const toggleDocs = (val: boolean) => { setAllowDocs(val); localStorage.setItem("resolve_allowDocs", String(val)); };
+  const toggleDrive = (val: boolean) => { setAllowDrive(val); localStorage.setItem("resolve_allowDrive", String(val)); };
 
   const handleAnalyzePatterns = async () => {
     if (!user) return;
@@ -200,6 +204,7 @@ export default function ProfilePage() {
                         { id: "cal", label: "Google Calendar", desc: "Allow Resolve to read your schedule and suggest optimized times.", val: allowCalendar, set: toggleCal },
                         { id: "gmail", label: "Gmail", desc: "Allow Resolve to draft emails for you.", val: allowGmail, set: toggleGmail },
                         { id: "docs", label: "Google Docs", desc: "Allow Resolve to draft documents and plans.", val: allowDocs, set: toggleDocs },
+                        { id: "drive", label: "Google Drive", desc: "Allow Resolve to search and save files to your Drive.", val: allowDrive, set: toggleDrive },
                       ].map(item => (
                         <div key={item.id} className="flex items-center justify-between">
                           <div>

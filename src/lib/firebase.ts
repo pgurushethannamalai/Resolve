@@ -24,5 +24,7 @@ googleProvider.addScope("https://www.googleapis.com/auth/calendar");
 googleProvider.addScope("https://www.googleapis.com/auth/gmail.send");
 // Request permission to create and edit Google Docs
 googleProvider.addScope("https://www.googleapis.com/auth/documents");
+// Request permission to read and manage Google Drive files
+googleProvider.addScope("https://www.googleapis.com/auth/drive");
 
 export { app, auth, db, googleProvider };

@@ -67,7 +67,8 @@ export default function AssistantPage() {
 
     try {
       // 1. Fetch Events
-      const todayEvents = await fetchTodaysEvents(token);
+      const allowCalendar = localStorage.getItem("resolve_allowCalendar") !== "false";
+      const todayEvents = allowCalendar ? await fetchTodaysEvents(token) : [];
       setEvents(todayEvents);
       setLoadingEvents(false);
 
@@ -94,11 +95,18 @@ export default function AssistantPage() {
     setIsChatting(true);
 
     try {
-      const response = await chatWithResolve(userMessage, events, user.displayName || "User");
+      const permissions = {
+        allowCalendar: localStorage.getItem("resolve_allowCalendar") !== "false",
+        allowGmail: localStorage.getItem("resolve_allowGmail") !== "false",
+        allowDocs: localStorage.getItem("resolve_allowDocs") !== "false",
+        allowDrive: localStorage.getItem("resolve_allowDrive") !== "false",
+      };
+
+      const response = await chatWithResolve(userMessage, events, user.displayName || "User", permissions);
       
       let aiResponseText = "";
       if (typeof response === "object" && response.type === "emailDraft") {
-        aiResponseText = response.text;
+        aiResponseText = response.text || "I've prepared the email draft. You can review and send it below.";
         setMessages((prev) => [...prev, { role: "ai", text: aiResponseText }]);
         setPendingActions((prev) => [
           ...prev,
@@ -110,6 +118,41 @@ export default function AssistantPage() {
             body: response.body,
           },
         ]);
+      } else if (typeof response === "object" && response.type === "driveSearch") {
+        const token = sessionStorage.getItem("googleOAuthToken");
+        if (!token) {
+          aiResponseText = "I need permission to access your Google Drive first. Please sign out and sign back in to grant access.";
+        } else {
+          try {
+            const { searchDrive } = await import("@/lib/googleDrive");
+            const files = await searchDrive(token, response.query);
+            if (files.length > 0) {
+              const fileList = files.slice(0, 3).map((f: any) => `- ${f.name}`).join("\n");
+              aiResponseText = `I found these files in your Drive matching "${response.query}":\n${fileList}\n\nWould you like me to use one of these, or draft something new?`;
+            } else {
+              aiResponseText = `I couldn't find anything for "${response.query}" in your Drive. Could you please upload the file or provide more details so I can draft it for you?`;
+            }
+          } catch (err) {
+            console.error("Drive search error:", err);
+            aiResponseText = "I encountered an error while searching your Google Drive. Make sure the Drive API is enabled.";
+          }
+        }
+        setMessages((prev) => [...prev, { role: "ai", text: aiResponseText }]);
+      } else if (typeof response === "object" && response.type === "driveSave") {
+        const token = sessionStorage.getItem("googleOAuthToken");
+        if (!token) {
+          aiResponseText = "I need permission to save files to your Google Drive. Please sign out and sign back in to grant access.";
+        } else {
+          try {
+            const { saveToDrive } = await import("@/lib/googleDrive");
+            await saveToDrive(token, response.name, response.content, true);
+            aiResponseText = `I've successfully created the document "${response.name}" and saved it directly to your Google Drive!`;
+          } catch (err) {
+            console.error("Drive save error:", err);
+            aiResponseText = "I encountered an error while saving to your Google Drive. Make sure the Drive API is enabled.";
+          }
+        }
+        setMessages((prev) => [...prev, { role: "ai", text: aiResponseText }]);
       } else {
         aiResponseText = (response as any).text || response;
         setMessages((prev) => [...prev, { role: "ai", text: aiResponseText }]);
@@ -134,6 +177,20 @@ export default function AssistantPage() {
           { role: "ai", text: aiResponseText }
         ]
       });
+
+      // User requested: "if the user allows to access Drive save everything in their Drive"
+      const token = sessionStorage.getItem("googleOAuthToken");
+      const allowDrive = localStorage.getItem("resolve_allowDrive") !== "false";
+      if (token && allowDrive) {
+        try {
+          const { saveToDrive } = await import("@/lib/googleDrive");
+          const logName = `Resolve Chat Log - ${new Date().toLocaleString()}`;
+          const logContent = `User: ${userMessage}\n\nResolve: ${aiResponseText}`;
+          await saveToDrive(token, logName, logContent, false); // save as text/plain
+        } catch (err) {
+          console.error("Failed to backup chat to Drive", err);
+        }
+      }
 
     } catch (error) {
       console.error("Chat error:", error);
@@ -203,7 +260,7 @@ export default function AssistantPage() {
             suggestedEndTime: scheduled.suggestedEndTime
           };
           if (user) {
-            await updateTaskTimes(user.uid, scheduled.id, scheduled.suggestedStartTime, scheduled.suggestedEndTime);
+            await updateTaskTimes(scheduled.id, scheduled.suggestedStartTime, scheduled.suggestedEndTime);
           }
         }
       }
@@ -250,7 +307,7 @@ export default function AssistantPage() {
             suggestedEndTime: healed.suggestedEndTime
           };
           if (user) {
-            await updateTaskTimes(user.uid, healed.id, healed.suggestedStartTime, healed.suggestedEndTime);
+            await updateTaskTimes(healed.id, healed.suggestedStartTime, healed.suggestedEndTime);
           }
         }
       }
